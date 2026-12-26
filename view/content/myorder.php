@@ -395,6 +395,33 @@ foreach ($ordersArr as $o) {
                                                 data-order-id="<?= $oid ?>">
                                                 Loading items...
                                             </div>
+
+                                            <?php
+                                            $fullAddr = trim(implode(', ', array_filter([
+                                                (string)($o['address'] ?? ''),
+                                                (string)($o['city'] ?? ''),
+                                                (string)($o['country'] ?? ''),
+                                            ])));
+                                            $oLat = $o['latitude'] ?? null;
+                                            $oLng = $o['longitude'] ?? null;
+                                            $oMapUrl = (is_float($oLat) && is_float($oLng))
+                                                ? 'https://www.google.com/maps?q=' . rawurlencode($oLat . ',' . $oLng)
+                                                : '';
+                                            ?>
+                                            <?php if ($fullAddr !== '' || $oMapUrl !== ''): ?>
+                                                <div class="mt-4 pt-4 border-t border-gray-100 flex flex-wrap items-center justify-between gap-2 text-xs text-gray-600">
+                                                    <span class="inline-flex items-center gap-2">
+                                                        <i class="fa-solid fa-location-dot text-rose-500"></i>
+                                                        <span><?= e($fullAddr !== '' ? $fullAddr : 'Pinned GPS location') ?></span>
+                                                    </span>
+                                                    <?php if ($oMapUrl !== ''): ?>
+                                                        <a href="<?= e($oMapUrl) ?>" target="_blank" rel="noopener"
+                                                            class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-800 font-semibold transition">
+                                                            <i class="fa-solid fa-map-location-dot"></i> View Map
+                                                        </a>
+                                                    <?php endif; ?>
+                                                </div>
+                                            <?php endif; ?>
                                         </div>
                                     </div>
 
@@ -443,7 +470,7 @@ foreach ($ordersArr as $o) {
                                                     </div>
 
                                                     <div class="flex flex-wrap items-center gap-2">
-                                                        <?php if ($os === 'pending' || $os === 'processing' || $os === 'shipped'): ?>
+                                                        <?php if ($os === 'pending' || $os === 'processing'): ?>
                                                             <button type="button"
                                                                 class="px-4 py-2 rounded-2xl bg-rose-600 text-white text-sm font-extrabold hover:bg-rose-700 transition"
                                                                 onclick="requestCancel(<?= $oid ?>)">

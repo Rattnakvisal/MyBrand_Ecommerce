@@ -48,13 +48,15 @@ function calculateCartTotals(PDO $pdo, array $cart): array
         $subtotal += $row['price'] * $cart[$row['product_id']];
     }
 
-    $tax = $subtotal * 0.01;
+    // Keep 2% tax consistent across AJAX cart updates, initial page load, and checkout
+    $subtotal = round((float)$subtotal, 2);
+    $tax = round($subtotal * 0.02, 2);
 
     return [
         'count' => array_sum($cart),
         'subtotal' => $subtotal,
         'tax' => $tax,
-        'total' => $subtotal + $tax,
+        'total' => round($subtotal + $tax, 2),
     ];
 }
 
@@ -94,10 +96,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         case 'update':
             if ($productId <= 0) break;
 
-            if ($qty > 0) {
-                $cart[$productId] = $qty;
-            } else {
+            $stmt = $pdo->prepare("SELECT stock FROM products WHERE product_id = ? AND status = 'active' LIMIT 1");
+            $stmt->execute([$productId]);
+            $stock = (int)($stmt->fetchColumn() ?: 0);
+
+            if ($stock <= 0 || $qty <= 0) {
                 unset($cart[$productId]);
+            } else {
+                // Cap cart quantity to available inventory
+                $cart[$productId] = min($qty, $stock);
             }
             break;
 
@@ -131,8 +138,11 @@ if (!empty($cart)) {
     $placeholders = implode(',', array_fill(0, count($ids), '?'));
 
     $stmt = $pdo->prepare(
-        "SELECT product_id, name, price, image_url, stock
-         FROM products WHERE product_id IN ($placeholders)"
+        "SELECT p.product_id, p.name, p.price, p.image_url, p.stock,
+                COALESCE(c.category_name, 'General') AS category_name
+         FROM products p
+         LEFT JOIN categories c ON c.category_id = p.category_id
+         WHERE p.product_id IN ($placeholders)"
     );
     $stmt->execute($ids);
 
@@ -196,8 +206,8 @@ $total = $subtotal + $tax;
                             <div class="flex justify-between">
                                 <div>
                                     <h2 class="font-medium text-lg"><?= htmlspecialchars($p['name']) ?></h2>
-                                    <p class="text-gray-600 text-sm mt-1">Men's Shoes</p>
-                                    <div class="mt-4">
+                                    <p class="text-gray-600 text-sm mt-1"><?= htmlspecialchars((string)($p['category_name'] ?? 'General')) ?></p>
+                                    <div class="mt-4 size-group">
                                         <p class="text-gray-600 text-sm mb-2">Select Size</p>
 
                                         <div class="grid grid-cols-4 gap-2">
@@ -371,9 +381,11 @@ $total = $subtotal + $tax;
         }
         document.querySelectorAll('.size-btn').forEach(btn => {
             btn.onclick = () => {
-                document.querySelectorAll('.size-btn')
-                    .forEach(b => b.classList.remove('border-black'));
-                btn.classList.add('border-black');
+                // Scope size selection to the current item card so other items stay selected
+                const group = btn.closest('.size-group') || document;
+                group.querySelectorAll('.size-btn')
+                    .forEach(b => b.classList.remove('border-black', 'bg-black', 'text-white'));
+                btn.classList.add('border-black', 'bg-black', 'text-white');
             };
         });
     </script>

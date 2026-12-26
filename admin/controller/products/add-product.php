@@ -1,7 +1,18 @@
 <?php
 require_once __DIR__ . '/../../../config/conn.php';
 
-header('Content-Type: application/json');
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
+
+header('Content-Type: application/json; charset=utf-8');
+
+// Require authenticated admin or staff before allowing product CRUD
+if (empty($_SESSION['user_id']) || !in_array(strtolower((string)($_SESSION['role'] ?? '')), ['admin', 'staff'], true)) {
+    http_response_code(403);
+    echo json_encode(['success' => false, 'message' => 'Unauthorized']);
+    exit;
+}
 
 if (!isset($pdo) && isset($conn)) {
     $pdo = $conn;
@@ -189,21 +200,44 @@ if ($action === 'update') {
    DELETE PRODUCT
 ============================ */
 if ($action === 'delete') {
-    $id = (int)$_POST['id'];
+    try {
+        $id = (int)($_POST['id'] ?? 0);
+        if ($id <= 0) {
+            echo json_encode(['success' => false, 'message' => 'Invalid product ID']);
+            exit;
+        }
 
-    // Remove image file
-    $img = $pdo->prepare("SELECT image_url FROM products WHERE product_id = :id");
-    $img->execute([':id' => $id]);
-    $image = $img->fetchColumn();
+        // Prevent deleting products referenced by historical order_items (FK ON DELETE RESTRICT)
+        $orderRef = $pdo->prepare("SELECT COUNT(*) FROM order_items WHERE product_id = :id");
+        $orderRef->execute([':id' => $id]);
+        if ((int)$orderRef->fetchColumn() > 0) {
+            echo json_encode([
+                'success' => false,
+                'message' => 'Cannot delete a product linked to existing orders. Set its status to Inactive instead.'
+            ]);
+            exit;
+        }
 
-    if ($image && file_exists($_SERVER['DOCUMENT_ROOT'] . $image)) {
-        unlink($_SERVER['DOCUMENT_ROOT'] . $image);
+        // Only unlink files inside assets/Images/products/ to prevent path traversal or external URL errors
+        $img = $pdo->prepare("SELECT image_url FROM products WHERE product_id = :id");
+        $img->execute([':id' => $id]);
+        $image = (string)($img->fetchColumn() ?: '');
+
+        if ($image !== '' && strpos($image, '/assets/Images/products/') !== false) {
+            $localFile = __DIR__ . '/../../../assets/Images/products/' . basename($image);
+            if (is_file($localFile)) {
+                @unlink($localFile);
+            }
+        }
+
+        $pdo->prepare("DELETE FROM products WHERE product_id = :id")
+            ->execute([':id' => $id]);
+
+        echo json_encode(['success' => true, 'message' => 'Product deleted']);
+    } catch (Throwable $e) {
+        error_log('[add-product delete] ' . $e->getMessage());
+        echo json_encode(['success' => false, 'message' => 'Failed to delete product']);
     }
-
-    $pdo->prepare("DELETE FROM products WHERE product_id = :id")
-        ->execute([':id' => $id]);
-
-    echo json_encode(['success' => true, 'message' => 'Product deleted']);
     exit;
 }
 

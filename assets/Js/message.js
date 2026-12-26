@@ -99,10 +99,10 @@
       listEl
         .querySelectorAll(".msg-item .inline-flex")
         .forEach((tag) => tag.remove());
-      // remove left unread bar if exists
+      // remove unread dot indicator on each message row
       listEl
-        .querySelectorAll(".msg-row > span.bg-indigo-500")
-        .forEach((bar) => bar.remove());
+        .querySelectorAll(".group > span.bg-indigo-500, .msg-row > span.bg-indigo-500")
+        .forEach((dot) => dot.remove());
 
       // badge to unread (if API returns)
       if (r.unread !== undefined) setBadgeCount(r.unread);
@@ -165,12 +165,12 @@
     try {
       const r = await post("mark_read", { id });
 
-      item.closest(".group")?.remove();
+      // Mark read visually in place instead of removing the message from the inbox list
+      item.classList.remove("bg-indigo-50", "bg-indigo-50/50");
+      item.closest(".group")?.querySelector("span.bg-indigo-500")?.remove();
 
       if (r.unread !== undefined) setBadgeCount(r.unread);
       else decreaseBadgeByOne();
-
-      if (!listEl.querySelector(".msg-item")) renderEmpty();
     } catch (err) {
       console.error("[Msg] mark_read failed:", err);
     }

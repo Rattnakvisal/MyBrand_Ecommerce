@@ -82,36 +82,52 @@ function syncFilterForms(direction) {
   }
 }
 
+function clearFilters() {
+  // Reset all query filters cleanly back to the unfiltered catalog
+  window.location.href = "products.php";
+}
+
 function applyMobileFilters() {
   syncFilterForms("mobileToDesktop");
   document.getElementById("desktopFiltersForm")?.submit();
 }
 
 /* =====================================================
-   PRICE SLIDER (MOBILE)
+   PRICE SLIDER (DESKTOP & MOBILE)
 ===================================================== */
+
+const desktopPriceSlider = document.getElementById("priceSlider");
+if (desktopPriceSlider) {
+  desktopPriceSlider.addEventListener("input", () => {
+    const val = desktopPriceSlider.value;
+    const maxValEl = document.getElementById("maxPriceValue");
+    const maxInput = document.querySelector('#desktopFiltersForm [name="price_max"]');
+    if (maxValEl) maxValEl.textContent = val;
+    if (maxInput) maxInput.value = val;
+  });
+}
 
 const mobilePriceSlider = document.getElementById("mobilePriceSlider");
 
 if (mobilePriceSlider) {
   mobilePriceSlider.addEventListener("input", () => {
-    setMobilePrice("max", mobilePriceSlider.value);
+    updateMobilePriceUI(undefined, mobilePriceSlider.value);
   });
 }
 
 function updateMobilePriceUI(min, max) {
-  if (min !== undefined) {
-    document.getElementById("mobileMinPriceValue").textContent = min;
-  }
+  const minEl = document.getElementById("mobileMinPriceValue");
+  const maxEl = document.getElementById("mobileMaxPriceValue");
+  const maxInput = document.querySelector('#mobileFiltersForm [name="price_max"]');
+  const minInput = document.querySelector('#mobileFiltersForm [name="price_min"]');
+
+  if (min !== undefined && minEl) minEl.textContent = min;
   if (max !== undefined) {
-    document.getElementById("mobileMaxPriceValue").textContent = max;
-    document.querySelector('#mobileFiltersForm [name="price_max"]').value = max;
+    if (maxEl) maxEl.textContent = max;
+    if (maxInput) maxInput.value = max;
   }
-  if (min !== undefined) {
-    const minInput = document.querySelector(
-      '#mobileFiltersForm [name="price_min"]',
-    );
-    if (minInput) minInput.value = min;
+  if (min !== undefined && minInput) {
+    minInput.value = min;
   }
 }
 
@@ -160,11 +176,11 @@ async function addToCart(productId, qty = 1) {
     const data = await res.json();
     const count = data.cart_count ?? data.count;
 
-    if (count !== undefined) {
+    if (data.success !== false && count !== undefined) {
       updateBadge(".cart-count", count, "cartCount");
       showToast("Added to cart");
     } else {
-      showToast("Could not add to cart", "error");
+      showToast(data.message || "Could not add to cart", "error");
     }
   } catch (err) {
     console.error("Cart error", err);

@@ -71,7 +71,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             try {
                 $stmt = $conn->prepare(
-                    "SELECT user_id, name, email, password, role, provider, status
+                    "SELECT user_id, name, email, password, role, provider, status, avatar_url
                      FROM users
                      WHERE email = ?
                      LIMIT 1"
@@ -92,6 +92,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     login_set_session_and_cookie($conn, $user);
 
                     regenerate_csrf_token();
+
+                    // Return customers to their intended internal page (e.g. checkout/profile) if set
+                    $afterLogin = (string)($_SESSION['after_login'] ?? '');
+                    unset($_SESSION['after_login']);
+                    $roleLower = strtolower(trim((string)$user['role']));
+                    if (
+                        in_array($roleLower, ['customer', 'user'], true) &&
+                        $afterLogin !== '' &&
+                        strpos($afterLogin, '/MyBrand_Ecommerce/') === 0 &&
+                        strpos($afterLogin, '//') === false
+                    ) {
+                        header('Location: ' . $afterLogin);
+                        exit;
+                    }
 
                     redirect_by_role((string)$user['role']);
                     exit;

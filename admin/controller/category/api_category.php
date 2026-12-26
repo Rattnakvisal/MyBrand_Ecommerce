@@ -4,6 +4,10 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../../../config/conn.php';
 
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
+
 $pdo = $pdo ?? ($conn ?? null);
 if (!$pdo instanceof PDO) {
     die('Database connection missing.');
@@ -16,6 +20,18 @@ function isAjax(): bool
 {
     return isset($_SERVER['HTTP_X_REQUESTED_WITH'])
         && strtolower((string)$_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest';
+}
+
+// Protect category management (both page load and AJAX CRUD) for admin/staff
+if (empty($_SESSION['user_id']) || !in_array(strtolower((string)($_SESSION['role'] ?? '')), ['admin', 'staff'], true)) {
+    if (isAjax()) {
+        http_response_code(403);
+        header('Content-Type: application/json; charset=utf-8');
+        echo json_encode(['success' => false, 'message' => 'Unauthorized']);
+        exit;
+    }
+    header('Location: /MyBrand_Ecommerce/auth/Log/login.php');
+    exit;
 }
 
 function jsonResponse(bool $ok, string $message, array $extra = []): void

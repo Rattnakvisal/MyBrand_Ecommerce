@@ -501,6 +501,49 @@
       })
       .join("");
 
+    const shipping = data?.shipping || {};
+    const shipAddress = [shipping.address, shipping.city, shipping.country]
+      .filter((v) => v && String(v).trim() !== "")
+      .join(", ");
+    const hasCoords =
+      typeof shipping.latitude === "number" &&
+      typeof shipping.longitude === "number";
+    const mapUrl = hasCoords
+      ? `https://www.google.com/maps?q=${encodeURIComponent(
+          `${shipping.latitude},${shipping.longitude}`,
+        )}`
+      : "";
+
+    const shippingBlock =
+      shipAddress || hasCoords
+        ? `
+          <div class="px-4">
+            <div class="rounded-2xl border border-gray-200 bg-blue-50/40 p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+              <div class="min-w-0">
+                <p class="text-xs font-bold text-gray-500 uppercase tracking-wide">
+                  <i class="fas fa-location-dot text-rose-500 mr-1"></i> Delivery Location
+                </p>
+                <p class="mt-1 text-sm font-semibold text-gray-900">
+                  ${escapeHtml(shipAddress || "GPS Pin Only")}
+                </p>
+                ${
+                  hasCoords
+                    ? `<p class="text-xs font-mono text-gray-500 mt-0.5">${shipping.latitude.toFixed(5)}, ${shipping.longitude.toFixed(5)}</p>`
+                    : ""
+                }
+              </div>
+              ${
+                mapUrl
+                  ? `<a href="${mapUrl}" target="_blank" rel="noopener"
+                       class="shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gray-900 text-white text-xs font-bold hover:bg-black transition">
+                       <i class="fas fa-map-location-dot"></i> Open Map
+                     </a>`
+                  : ""
+              }
+            </div>
+          </div>`
+        : "";
+
     Swal.close();
 
     Swal.fire({
@@ -548,6 +591,8 @@
               </div>
             </div>
           </div>
+
+          ${shippingBlock}
 
           <div class="px-4">
             <div class="mt-5 rounded-2xl border border-gray-200 overflow-hidden">

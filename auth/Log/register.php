@@ -114,7 +114,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
                     $host   = $_SERVER['HTTP_HOST'] ?? 'localhost';
 
-                    $verifyUrl = $scheme . '://' . $host . '/auth/verify/verify-email.php?token=' . urlencode($token);
+                    $verifyUrl = $scheme . '://' . $host . '/MyBrand_Ecommerce/auth/verify/verify-email.php?token=' . urlencode($token);
 
                     $subject = 'Verify your email';
                     $html = "

@@ -13,7 +13,7 @@ require_once __DIR__ . '/../contract/products.php';
     <!-- External Resources -->
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <link rel="stylesheet" href="../../view/assets/css/products.css">
+    <link rel="stylesheet" href="../../view/assets/Css/products.css">
     <!-- Tailwind Config -->
     <script>
         tailwind.config = {
@@ -168,20 +168,34 @@ require_once __DIR__ . '/../contract/products.php';
                 <header class="flex flex-col sm:flex-row sm:items-center justify-between mb-8 pb-6 border-b">
                     <div class="flex flex-col">
                         <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-gray-900">
-                            New Releases
+                            <?php if ($search !== ''): ?>
+                                Search: &ldquo;<?= e($search) ?>&rdquo;
+                            <?php elseif ($product_id > 0 && !empty($products)): ?>
+                                <?= e($products[0]['name']) ?>
+                            <?php else: ?>
+                                New Releases
+                            <?php endif; ?>
                         </h1>
 
                         <p class="mt-1 text-sm font-medium text-gray-500">
-                            <?= count($products) ?> products
+                            <?= $total ?> product<?= $total === 1 ? '' : 's' ?>
+                            <?php if ($search !== '' || $product_id > 0 || $category !== ''): ?>
+                                &bull; <a href="products.php" class="text-nike-black underline hover:opacity-75">Show all</a>
+                            <?php endif; ?>
                         </p>
                     </div>
 
                     <div class="flex items-center space-x-4 mt-4 sm:mt-0">
                         <!-- Sort Dropdown -->
                         <form method="GET" class="relative">
-                            <?php foreach (['category', 'gender', 'price_min', 'price_max', 'availability'] as $field): ?>
-                                <input type="hidden" name="<?= $field ?>" value="<?= e($$field) ?>">
+                            <?php foreach (['category', 'gender', 'price_min', 'price_max', 'availability', 'pickup', 'search'] as $field): ?>
+                                <?php if (isset($$field) && (string)$$field !== ''): ?>
+                                    <input type="hidden" name="<?= $field ?>" value="<?= e($$field) ?>">
+                                <?php endif; ?>
                             <?php endforeach; ?>
+                            <?php if ($product_id > 0): ?>
+                                <input type="hidden" name="product_id" value="<?= (int)$product_id ?>">
+                            <?php endif; ?>
 
                             <select name="sort"
                                 onchange="this.form.submit()"
@@ -425,9 +439,10 @@ require_once __DIR__ . '/../contract/products.php';
                 <?php if ($totalPages > 1): ?>
                     <?php
                     $baseParams = [];
-                    foreach (['category', 'gender', 'price_min', 'price_max', 'availability', 'pickup', 'sort'] as $f) {
-                        if (isset($$f) && $$f !== '') $baseParams[$f] = $$f;
+                    foreach (['category', 'gender', 'price_min', 'price_max', 'availability', 'pickup', 'sort', 'search'] as $f) {
+                        if (isset($$f) && (string)$$f !== '') $baseParams[$f] = $$f;
                     }
+                    if ($product_id > 0) $baseParams['product_id'] = $product_id;
                     ?>
                     <div class="mt-8">
                         <div class="flex items-center justify-between">

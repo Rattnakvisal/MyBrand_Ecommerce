@@ -4,6 +4,16 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../../../config/conn.php';
 
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
+
+// Protect bulk data exports (customers, orders, revenue) behind admin auth
+if (empty($_SESSION['user_id']) || strtolower((string)($_SESSION['role'] ?? '')) !== 'admin') {
+    http_response_code(403);
+    exit('Unauthorized');
+}
+
 if (empty($conn) || !$conn instanceof PDO) {
     http_response_code(500);
     exit('Database connection not available.');
@@ -232,7 +242,7 @@ match ($format) {
             render_html_table(ucfirst($type), $headers, $rows) .
             '</body></html>';
 
-        $autoload = __DIR__ . '/../../../../vendor/autoload.php';
+        $autoload = __DIR__ . '/../../../vendor/autoload.php';
 
         if (file_exists($autoload)) {
             require_once $autoload;

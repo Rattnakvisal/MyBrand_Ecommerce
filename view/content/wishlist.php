@@ -34,7 +34,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     if ($action === 'move_to_cart' && $id > 0) {
-        $cartRef[$id] = ($cartRef[$id] ?? 0) + 1;
+        // Verify product is active and in stock before moving to bag
+        $st = $pdo->prepare("SELECT stock FROM products WHERE product_id = ? AND status = 'active' LIMIT 1");
+        $st->execute([$id]);
+        $stock = (int)($st->fetchColumn() ?: 0);
+
+        if ($stock <= 0) {
+            header('Content-Type: application/json');
+            echo json_encode([
+                'success' => false,
+                'message' => 'Product is out of stock',
+                'count' => count($wishlistRef),
+                'wishlist_count' => count($wishlistRef),
+                'cart_count' => array_sum(array_map('intval', $cartRef)),
+            ]);
+            exit;
+        }
+
+        $cartRef[$id] = min(((int)($cartRef[$id] ?? 0)) + 1, $stock);
         unset($wishlistRef[$id]);
     }
 
@@ -48,7 +65,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     echo json_encode([
         'success' => true,
         'count' => count($wishlistRef),
-        'wishlist_count' => count($wishlistRef)
+        'wishlist_count' => count($wishlistRef),
+        'cart_count' => array_sum(array_map('intval', $cartRef)),
     ]);
     exit;
 }
@@ -60,13 +78,18 @@ $wishlist = $wishlistRef;
 $products = [];
 
 if ($wishlist) {
-    $ids = implode(',', array_keys($wishlist));
-    $stmt = $pdo->query(
-        "SELECT product_id, name, price, image_url, stock
-         FROM products
-         WHERE product_id IN ($ids)"
-    );
-    $products = $stmt->fetchAll(PDO::FETCH_ASSOC);
+    // Sanitize IDs as integers and use prepared placeholders instead of raw interpolation
+    $ids = array_values(array_filter(array_map('intval', array_keys($wishlist)), fn($v) => $v > 0));
+    if ($ids) {
+        $placeholders = implode(',', array_fill(0, count($ids), '?'));
+        $stmt = $pdo->prepare(
+            "SELECT product_id, name, price, image_url, stock
+             FROM products
+             WHERE product_id IN ($placeholders)"
+        );
+        $stmt->execute($ids);
+        $products = $stmt->fetchAll(PDO::FETCH_ASSOC);
+    }
 }
 ?>
 <!DOCTYPE html>

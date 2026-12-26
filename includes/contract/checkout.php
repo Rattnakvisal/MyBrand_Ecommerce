@@ -49,7 +49,7 @@ function checkoutColExists(PDO $pdo, string $table, string $col): bool
 $userId = (int)($_SESSION['user_id'] ?? 0);
 
 if ($userId <= 0) {
-    $_SESSION['after_login'] = $_SERVER['REQUEST_URI'] ?? '/MyBrand_Ecommerce/view/checkout.php';
+    $_SESSION['after_login'] = $_SERVER['REQUEST_URI'] ?? '/MyBrand_Ecommerce/view/content/checkout.php';
     redirect('/MyBrand_Ecommerce/auth/Log/login.php');
 }
 

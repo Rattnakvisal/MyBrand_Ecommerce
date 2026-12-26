@@ -4,6 +4,22 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../../../config/conn.php';
 
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
+
+// Reports contain revenue and customer location data — restrict to admin
+if (empty($_SESSION['user_id']) || strtolower((string)($_SESSION['role'] ?? '')) !== 'admin') {
+    if (strtolower((string)($_GET['type'] ?? '')) === 'json') {
+        http_response_code(403);
+        header('Content-Type: application/json; charset=utf-8');
+        echo json_encode(['success' => false, 'error' => 'Unauthorized']);
+        exit;
+    }
+    header('Location: /MyBrand_Ecommerce/auth/Log/login.php');
+    exit;
+}
+
 if (!isset($conn) || !$conn instanceof PDO) {
     http_response_code(500);
     exit('Database connection not available.');

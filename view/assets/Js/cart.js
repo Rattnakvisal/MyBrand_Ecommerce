@@ -21,9 +21,15 @@ function updateCart(id, qty) {
     .then((r) => r.json())
     .then((d) => {
       document.getElementById("summarySubtotal").textContent =
-        d.subtotal.toFixed(2);
-      document.getElementById("summaryTax").textContent = d.tax.toFixed(2);
-      document.getElementById("summaryTotal").textContent = d.total.toFixed(2);
+        Number(d.subtotal || 0).toFixed(2);
+      document.getElementById("summaryTax").textContent = Number(d.tax || 0).toFixed(2);
+      document.getElementById("summaryTotal").textContent = Number(d.total || 0).toFixed(2);
+      // Keep navbar cart badge synchronized after quantity edits
+      if (d.cart_count !== undefined) {
+        document.querySelectorAll(".cart-count").forEach((el) => (el.textContent = d.cart_count));
+        const badge = document.getElementById("cartCount");
+        if (badge) badge.textContent = d.cart_count;
+      }
     });
 }
 

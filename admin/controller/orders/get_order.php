@@ -334,6 +334,28 @@ if ($method === 'GET' && $action === 'view') {
         $itemsStmt->execute([$orderId]);
         $items = $itemsStmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
 
+        // Include latest shipping address and GPS coordinates so Admin can view/open delivery map
+        $shipStmt = $pdo->prepare("
+            SELECT address, city, country, postal_code, latitude, longitude, STATUS AS status
+            FROM shipping
+            WHERE order_id = ?
+            ORDER BY shipping_id DESC
+            LIMIT 1
+        ");
+        $shipStmt->execute([$orderId]);
+        $shippingRow = $shipStmt->fetch(PDO::FETCH_ASSOC) ?: null;
+
+        $lat = $shippingRow['latitude'] ?? $order['latitude'] ?? null;
+        $lng = $shippingRow['longitude'] ?? $order['longitude'] ?? null;
+        $shippingInfo = [
+            'address'   => (string)($shippingRow['address'] ?? ''),
+            'city'      => (string)($shippingRow['city'] ?? ''),
+            'country'   => (string)($shippingRow['country'] ?? ''),
+            'status'    => strtolower((string)($shippingRow['status'] ?? '')),
+            'latitude'  => is_numeric($lat) ? (float)$lat : null,
+            'longitude' => is_numeric($lng) ? (float)$lng : null,
+        ];
+
         $paymentInfo = [
             'payment_id'   => $order['payment_id'] ?? null,
             'method_id'    => $order['payment_method_id'] ?? null,
@@ -353,10 +375,11 @@ if ($method === 'GET' && $action === 'view') {
         );
 
         respond([
-            'success' => true,
-            'order'   => $order,
-            'payment' => $paymentInfo,
-            'items'   => $items,
+            'success'  => true,
+            'order'    => $order,
+            'payment'  => $paymentInfo,
+            'shipping' => $shippingInfo,
+            'items'    => $items,
         ]);
     } catch (Throwable $e) {
         error_log('[orders_api view] ' . $e->getMessage());
@@ -398,47 +421,17 @@ if ($method === 'POST' && $action === 'complete') {
             respond(['success' => false, 'error' => 'Order must be delivered before completing'], 400);
         }
 
-        // reduce stock ONLY if you didn't reduce at checkout
-        $itemsStmt = $pdo->prepare("SELECT product_id, quantity FROM order_items WHERE order_id = ?");
-        $itemsStmt->execute([$orderId]);
-        $items = $itemsStmt->fetchAll(PDO::FETCH_ASSOC);
-
-        if (!$items) {
-            $pdo->rollBack();
-            respond(['success' => false, 'error' => 'No items found for this order'], 400);
-        }
-
-        $checkStock = $pdo->prepare("SELECT stock FROM products WHERE product_id = ? FOR UPDATE");
-        foreach ($items as $item) {
-            $pid = (int)$item['product_id'];
-            $qty = (int)$item['quantity'];
-
-            if ($pid <= 0 || $qty <= 0) {
-                $pdo->rollBack();
-                respond(['success' => false, 'error' => 'Invalid item quantity'], 400);
-            }
-
-            $checkStock->execute([$pid]);
-            $row = $checkStock->fetch(PDO::FETCH_ASSOC);
-
-            if (!$row) {
-                $pdo->rollBack();
-                respond(['success' => false, 'error' => "Product not found: {$pid}"], 404);
-            }
-
-            if ((int)$row['stock'] < $qty) {
-                $pdo->rollBack();
-                respond(['success' => false, 'error' => "Insufficient stock for product {$pid}"], 400);
-            }
-        }
-
-        $reduce = $pdo->prepare("UPDATE products SET stock = stock - ? WHERE product_id = ?");
-        foreach ($items as $item) {
-            $reduce->execute([(int)$item['quantity'], (int)$item['product_id']]);
-        }
-
-        $pdo->prepare("UPDATE orders SET order_status = 'completed' WHERE order_id = ?")
+        // Stock was already deducted at checkout; avoid double-deducting on completion
+        $pdo->prepare("UPDATE orders SET order_status = 'completed', completed_at = COALESCE(completed_at, NOW()) WHERE order_id = ?")
             ->execute([$orderId]);
+
+        $pdo->prepare("UPDATE shipping SET STATUS = 'delivered' WHERE order_id = ?")
+            ->execute([$orderId]);
+
+        try {
+            $pdo->prepare("INSERT INTO order_status_logs (order_id, changed_by, from_status, to_status, note) VALUES (?, ?, ?, 'completed', 'Completed via admin')")
+                ->execute([$orderId, (int)$_SESSION['user_id'], $currentStatus]);
+        } catch (Throwable) { /* ignore optional log errors */ }
 
         // notification
         $userIdForNotif = isset($order['user_id']) ? (int)$order['user_id'] : 0;
@@ -662,47 +655,16 @@ if ($method === 'POST' && $action === 'update_status') {
             respond(['success' => false, 'error' => "Invalid status transition: {$current} -> {$status}"], 400);
         }
 
-        // If moving to completed: reduce stock safely
+        // Stock is already deducted when orders are placed; only restock if moving to cancelled
         if ($status === 'completed') {
-
             if ($current !== 'delivered') {
                 $pdo->rollBack();
                 respond(['success' => false, 'error' => 'Order must be delivered before completing'], 400);
             }
 
-            $itemsStmt = $pdo->prepare("SELECT product_id, quantity FROM order_items WHERE order_id = ?");
-            $itemsStmt->execute([$orderId]);
-            $items = $itemsStmt->fetchAll(PDO::FETCH_ASSOC);
-
-            if (!$items) {
-                $pdo->rollBack();
-                respond(['success' => false, 'error' => 'No items found for this order'], 400);
-            }
-
-            $checkStock = $pdo->prepare("SELECT stock FROM products WHERE product_id = ? FOR UPDATE");
-            foreach ($items as $item) {
-                $pid = (int)$item['product_id'];
-                $qty = (int)$item['quantity'];
-
-                $checkStock->execute([$pid]);
-                $row = $checkStock->fetch(PDO::FETCH_ASSOC);
-
-                if (!$row) {
-                    $pdo->rollBack();
-                    respond(['success' => false, 'error' => "Product not found: {$pid}"], 404);
-                }
-                if ((int)$row['stock'] < $qty) {
-                    $pdo->rollBack();
-                    respond(['success' => false, 'error' => "Insufficient stock for product {$pid}"], 400);
-                }
-            }
-
-            $reduce = $pdo->prepare("UPDATE products SET stock = stock - ? WHERE product_id = ?");
-            foreach ($items as $item) {
-                $reduce->execute([(int)$item['quantity'], (int)$item['product_id']]);
-            }
-
-            $pdo->prepare("UPDATE orders SET order_status = 'completed' WHERE order_id = ?")
+            $pdo->prepare("UPDATE orders SET order_status = 'completed', completed_at = COALESCE(completed_at, NOW()) WHERE order_id = ?")
+                ->execute([$orderId]);
+            $pdo->prepare("UPDATE shipping SET STATUS = 'delivered' WHERE order_id = ?")
                 ->execute([$orderId]);
 
             // notify
@@ -717,9 +679,34 @@ if ($method === 'POST' && $action === 'update_status') {
                 $ins->execute([':uid' => $userIdForNotif, ':title' => $title, ':msg' => $message]);
             }
         } else {
+            if ($status === 'cancelled') {
+                // Restock items when cancelling an active order
+                $itemsStmt = $pdo->prepare("SELECT product_id, quantity FROM order_items WHERE order_id = ?");
+                $itemsStmt->execute([$orderId]);
+                $restock = $pdo->prepare("UPDATE products SET stock = stock + ? WHERE product_id = ?");
+                $invLog = $pdo->prepare("INSERT INTO inventory_logs (product_id, change_qty, reason) VALUES (?, ?, 'order_cancelled')");
+                foreach ($itemsStmt->fetchAll(PDO::FETCH_ASSOC) as $it) {
+                    $qty = (int)$it['quantity'];
+                    $pid = (int)$it['product_id'];
+                    if ($qty > 0 && $pid > 0) {
+                        $restock->execute([$qty, $pid]);
+                        $invLog->execute([$pid, $qty]);
+                    }
+                }
+            } elseif ($status === 'shipped') {
+                $pdo->prepare("UPDATE shipping SET STATUS = 'shipped' WHERE order_id = ?")->execute([$orderId]);
+            } elseif ($status === 'delivered') {
+                $pdo->prepare("UPDATE shipping SET STATUS = 'delivered' WHERE order_id = ?")->execute([$orderId]);
+            }
+
             $pdo->prepare("UPDATE orders SET order_status = ? WHERE order_id = ?")
                 ->execute([$status, $orderId]);
         }
+
+        try {
+            $pdo->prepare("INSERT INTO order_status_logs (order_id, changed_by, from_status, to_status, note) VALUES (?, ?, ?, ?, NULL)")
+                ->execute([$orderId, (int)$_SESSION['user_id'], $current, $status]);
+        } catch (Throwable) { /* ignore optional log errors */ }
 
         $pdo->commit();
         respond(['success' => true, 'message' => 'Order status updated']);

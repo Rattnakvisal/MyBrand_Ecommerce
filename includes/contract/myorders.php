@@ -60,6 +60,7 @@ function orderPill(string $status): string
     return match ($s) {
         'pending'    => 'bg-amber-100 text-amber-700',
         'processing' => 'bg-slate-100 text-slate-700',
+        'shipped'    => 'bg-sky-100 text-sky-700',
         'delivered'  => 'bg-indigo-100 text-indigo-700',
         'completed'  => 'bg-emerald-100 text-emerald-700',
         'cancelled'  => 'bg-rose-100 text-rose-700',
@@ -114,6 +115,8 @@ try {
             s.address,
             s.city,
             s.country,
+            COALESCE(s.latitude, o.latitude) AS latitude,
+            COALESCE(s.longitude, o.longitude) AS longitude,
 
             COALESCE(s.status, s.STATUS) AS shipping_status
         FROM orders o
@@ -142,9 +145,11 @@ try {
 
         $o['created_at'] = (string)($o['created_at'] ?? '');
 
-        $o['address'] = (string)($o['address'] ?? '');
-        $o['city']    = (string)($o['city'] ?? '');
-        $o['country'] = (string)($o['country'] ?? '');
+        $o['address']   = (string)($o['address'] ?? '');
+        $o['city']      = (string)($o['city'] ?? '');
+        $o['country']   = (string)($o['country'] ?? '');
+        $o['latitude']  = is_numeric($o['latitude'] ?? null) ? (float)$o['latitude'] : null;
+        $o['longitude'] = is_numeric($o['longitude'] ?? null) ? (float)$o['longitude'] : null;
 
         // totals
         $summary['total_spent_all'] += $o['total'];

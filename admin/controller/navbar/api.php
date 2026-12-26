@@ -5,9 +5,19 @@ declare(strict_types=1);
 header('Content-Type: application/json; charset=utf-8');
 require_once __DIR__ . '/../../../config/conn.php';
 
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
+
 /* ============================================================
-   BOOTSTRAP
+   AUTH & BOOTSTRAP
 ============================================================ */
+if (empty($_SESSION['user_id']) || !in_array(strtolower((string)($_SESSION['role'] ?? '')), ['admin', 'staff'], true)) {
+    http_response_code(403);
+    echo json_encode(['ok' => false, 'msg' => 'Unauthorized'], JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
 if (!isset($pdo) || !($pdo instanceof PDO)) {
     respond(false, 'Database connection not available');
 }

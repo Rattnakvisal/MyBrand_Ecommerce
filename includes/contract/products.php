@@ -11,7 +11,10 @@ if (session_status() === PHP_SESSION_NONE && !headers_sent()) {
 /* =========================
    FILTER INPUTS
 ========================= */
-$category = $_GET['category'] ?? '';
+// Accept both ?category= and ?category_id= (used by global search dropdown)
+$category = trim((string)($_GET['category'] ?? $_GET['category_id'] ?? ''));
+$product_id = (int)($_GET['product_id'] ?? 0);
+$search = trim((string)($_GET['search'] ?? ''));
 $sort = $_GET['sort'] ?? 'newest';
 $gender = $_GET['gender'] ?? '';
 $price_min = (int)($_GET['price_min'] ?? 0);
@@ -35,6 +38,22 @@ $total_products = $pdo->query("SELECT COUNT(*) as count FROM products WHERE stat
 
 $where = ["p.status = 'active'"];
 $params = [];
+
+// Single product focus (from Featured cards, Search results, or My Orders links)
+if ($product_id > 0) {
+    $where[] = "p.product_id = ?";
+    $params[] = $product_id;
+}
+
+// Text search filter (from Global Search "View all results")
+if ($search !== '') {
+    $escaped = str_replace(['\\', '%', '_'], ['\\\\', '\%', '\_'], $search);
+    $term = '%' . $escaped . '%';
+    $where[] = "(p.name LIKE ? OR p.description LIKE ? OR c.category_name LIKE ?)";
+    $params[] = $term;
+    $params[] = $term;
+    $params[] = $term;
+}
 
 // Category filter
 if ($category !== '') {

@@ -25,8 +25,9 @@ if (!$pdo instanceof PDO) {
     respond(false, 'Database connection missing');
 }
 
-$action = (string)($_GET['action'] ?? '');
-$id     = (int)($_GET['id'] ?? 0);
+$action = (string)($_GET['action'] ?? $_POST['action'] ?? '');
+// Accept id from POST body (used by message.js) or query string
+$id     = (int)($_POST['id'] ?? $_GET['id'] ?? 0);
 
 // Public contact form submission handling (no action or action=submit)
 if (($action === '' || $action === 'submit')
@@ -94,11 +95,10 @@ if (($action === '' || $action === 'submit')
     }
 }
 
-// Allow unauthenticated access for read-only badge/count requests
-if ($action !== 'unread_count') {
-    if (empty($_SESSION['user_id']) || (($_SESSION['role'] ?? '') !== 'admin')) {
-        respond(false, 'Unauthorized');
-    }
+// Require admin/staff session for message inbox actions
+if (empty($_SESSION['user_id']) || !in_array(strtolower((string)($_SESSION['role'] ?? '')), ['admin', 'staff'], true)) {
+    http_response_code(403);
+    respond(false, 'Unauthorized');
 }
 
 function colExists(PDO $pdo, string $table, string $col): bool
@@ -118,23 +118,47 @@ function colExists(PDO $pdo, string $table, string $col): bool
 }
 
 try {
+    $hasIsRead = colExists($pdo, 'contact_messages', 'is_read');
+    $hasReadAt = colExists($pdo, 'contact_messages', 'read_at');
+
+    $getUnread = static function () use ($pdo, $hasIsRead): int {
+        if (!$hasIsRead) return 0;
+        return (int)$pdo->query("SELECT COUNT(*) FROM contact_messages WHERE is_read = 0")->fetchColumn();
+    };
+
     switch ($action) {
 
-        // Optional: for badge refresh (contact messages don't have is_read column)
         case 'unread_count': {
-                respond(true, 'OK', ['count' => 0]);
+                $cnt = $getUnread();
+                respond(true, 'OK', ['count' => $cnt, 'unread' => $cnt]);
             }
 
         case 'mark_all_read': {
-                // No-op: contact messages table doesn't support read status
-                respond(true, 'OK', ['affected' => 0]);
+                $affected = 0;
+                if ($hasIsRead) {
+                    $sql = $hasReadAt
+                        ? "UPDATE contact_messages SET is_read = 1, read_at = COALESCE(read_at, NOW()) WHERE is_read = 0"
+                        : "UPDATE contact_messages SET is_read = 1 WHERE is_read = 0";
+                    $stmt = $pdo->prepare($sql);
+                    $stmt->execute();
+                    $affected = $stmt->rowCount();
+                }
+                respond(true, 'OK', ['affected' => $affected, 'unread' => $getUnread()]);
             }
 
         case 'mark_read': {
                 if ($id <= 0) respond(false, 'Invalid id');
 
-                // No-op: contact messages table doesn't support read status
-                respond(true, 'OK', ['affected' => 0]);
+                $affected = 0;
+                if ($hasIsRead) {
+                    $sql = $hasReadAt
+                        ? "UPDATE contact_messages SET is_read = 1, read_at = COALESCE(read_at, NOW()) WHERE message_id = :id LIMIT 1"
+                        : "UPDATE contact_messages SET is_read = 1 WHERE message_id = :id LIMIT 1";
+                    $stmt = $pdo->prepare($sql);
+                    $stmt->execute([':id' => $id]);
+                    $affected = $stmt->rowCount();
+                }
+                respond(true, 'OK', ['affected' => $affected, 'unread' => $getUnread()]);
             }
 
         case 'delete': {
@@ -143,14 +167,14 @@ try {
                 $stmt = $pdo->prepare("DELETE FROM contact_messages WHERE message_id = :id LIMIT 1");
                 $stmt->execute([':id' => $id]);
 
-                respond(true, 'Deleted', ['affected' => $stmt->rowCount()]);
+                respond(true, 'Deleted', ['affected' => $stmt->rowCount(), 'unread' => $getUnread()]);
             }
 
         case 'delete_all': {
                 $stmt = $pdo->prepare("DELETE FROM contact_messages");
                 $stmt->execute();
 
-                respond(true, 'All deleted', ['affected' => $stmt->rowCount()]);
+                respond(true, 'All deleted', ['affected' => $stmt->rowCount(), 'unread' => 0]);
             }
 
         default:

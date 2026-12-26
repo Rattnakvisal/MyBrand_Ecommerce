@@ -38,16 +38,51 @@ function login_set_session_and_cookie(PDO $conn, array $user): void
     ]);
 
     try {
-        $stmt = $conn->prepare("UPDATE users SET auth_token = ? WHERE user_id = ?");
+        $stmt = $conn->prepare("UPDATE users SET auth_token = ?, last_login = NOW() WHERE user_id = ?");
         $stmt->execute([$auth_token, $user['user_id']]);
     } catch (Throwable $e) {
         error_log('[helpers] auth_token update failed: ' . $e->getMessage());
     }
+
+    // Merge guest cart and wishlist into the logged-in user's session so items aren't lost at checkout
+    $uid = (int)$user['user_id'];
+    if ($uid > 0) {
+        $userCartKey = "cart_user_{$uid}";
+        if (!empty($_SESSION['cart_guest']) && is_array($_SESSION['cart_guest'])) {
+            $_SESSION[$userCartKey] ??= [];
+            foreach ($_SESSION['cart_guest'] as $pid => $qty) {
+                $pidInt = (int)$pid;
+                $qtyInt = (int)$qty;
+                if ($pidInt > 0 && $qtyInt > 0) {
+                    $_SESSION[$userCartKey][$pidInt] = (int)($_SESSION[$userCartKey][$pidInt] ?? 0) + $qtyInt;
+                }
+            }
+            unset($_SESSION['cart_guest']);
+        }
+
+        $userWishKey = "wishlist_user_{$uid}";
+        if (!empty($_SESSION['wishlist_guest']) && is_array($_SESSION['wishlist_guest'])) {
+            $_SESSION[$userWishKey] ??= [];
+            foreach ($_SESSION['wishlist_guest'] as $pid => $ts) {
+                $pidInt = (int)$pid;
+                if ($pidInt > 0) {
+                    $_SESSION[$userWishKey][$pidInt] = $ts;
+                }
+            }
+            unset($_SESSION['wishlist_guest']);
+        }
+    }
+
     // Set avatar if available
-    if (!empty($user['avatar'])) {
-        $_SESSION['avatar'] = $user['avatar'];
+    if (!empty($user['avatar_url'])) {
+        $_SESSION['avatar_url'] = $user['avatar_url'];
+        $_SESSION['avatar']     = $user['avatar_url'];
+    } elseif (!empty($user['avatar'])) {
+        $_SESSION['avatar_url'] = $user['avatar'];
+        $_SESSION['avatar']     = $user['avatar'];
     } elseif (!empty($user['picture'])) {
-        $_SESSION['avatar'] = $user['picture'];
+        $_SESSION['avatar_url'] = $user['picture'];
+        $_SESSION['avatar']     = $user['picture'];
     }
 }
 

@@ -121,6 +121,26 @@ try {
     $st = $pdo->prepare($sql);
     $st->execute($bind);
 
+    // Sync shipping table status and restock items when cancelling
+    if ($toStatus === 'shipped') {
+        $pdo->prepare("UPDATE shipping SET STATUS = 'shipped' WHERE order_id = ?")->execute([$orderId]);
+    } elseif ($toStatus === 'delivered' || $toStatus === 'completed') {
+        $pdo->prepare("UPDATE shipping SET STATUS = 'delivered' WHERE order_id = ?")->execute([$orderId]);
+    } elseif ($toStatus === 'cancelled') {
+        $itemsStmt = $pdo->prepare("SELECT product_id, quantity FROM order_items WHERE order_id = ?");
+        $itemsStmt->execute([$orderId]);
+        $restock = $pdo->prepare("UPDATE products SET stock = stock + ? WHERE product_id = ?");
+        $invLog  = $pdo->prepare("INSERT INTO inventory_logs (product_id, change_qty, reason) VALUES (?, ?, 'order_cancelled')");
+        foreach ($itemsStmt->fetchAll(PDO::FETCH_ASSOC) as $it) {
+            $qty = (int)$it['quantity'];
+            $pid = (int)$it['product_id'];
+            if ($qty > 0 && $pid > 0) {
+                $restock->execute([$qty, $pid]);
+                $invLog->execute([$pid, $qty]);
+            }
+        }
+    }
+
     // log
     $st = $pdo->prepare("
         INSERT INTO order_status_logs (order_id, changed_by, from_status, to_status, note)

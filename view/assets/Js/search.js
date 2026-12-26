@@ -151,7 +151,7 @@
     const imgUrl = p.image_url ? escHtml(p.image_url) : "";
     const priceText =
       p.price !== undefined && p.price !== null && p.price !== ""
-        ? escHtml(p.price)
+        ? `$${Number(p.price).toFixed(2)}`
         : "";
 
     const img = imgUrl

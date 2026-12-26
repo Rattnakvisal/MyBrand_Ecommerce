@@ -12,6 +12,7 @@ require_once __DIR__ . '/../../includes/contract/checkout.php';
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="../assets/Css/font.css">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
 
     <style>
@@ -130,26 +131,73 @@ require_once __DIR__ . '/../../includes/contract/checkout.php';
                         <span class="text-xs bg-blue-100 text-blue-800 px-3 py-1 rounded-full">Required *</span>
                     </div>
 
-                    <!-- ✅ Real-time Location Box -->
-                    <div class="rounded-xl border border-gray-200 bg-gray-50 p-4">
-                        <div class="flex items-start justify-between gap-3">
+                    <!-- Interactive Delivery Location Picker (GPS + Map + Place Search) -->
+                    <div class="rounded-2xl border border-gray-200 bg-gray-50 p-4 space-y-3">
+                        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                             <div>
-                                <p class="font-bold text-gray-900">Use my current location</p>
-                                <p class="text-sm text-gray-600 mt-1">
-                                    Auto-fill address from GPS (you can edit later).
+                                <p class="font-bold text-gray-900 flex items-center gap-2">
+                                    <i class="fas fa-map-location-dot text-blue-600"></i>
+                                    Delivery Location &amp; Map Pin
                                 </p>
-                                <p id="locStatus" class="text-xs text-gray-500 mt-2"></p>
+                                <p class="text-xs text-gray-600 mt-0.5">
+                                    Use GPS, search a landmark, or click/drag the pin to your exact drop-off spot.
+                                </p>
                             </div>
 
-                            <button type="button" id="btnUseLocation"
-                                class="shrink-0 px-4 py-2 rounded-lg bg-gray-900 text-white font-semibold hover:bg-black transition">
-                                <i class="fas fa-location-crosshairs mr-2"></i> Use Location
+                            <div class="flex flex-wrap items-center gap-2 shrink-0">
+                                <button type="button" id="btnUseLocation"
+                                    class="px-3.5 py-2 rounded-xl bg-gray-900 text-white text-xs font-semibold hover:bg-black transition">
+                                    <i class="fas fa-location-crosshairs mr-1.5"></i> Use My GPS
+                                </button>
+                                <button type="button" id="btnLiveTrack"
+                                    class="px-3 py-2 rounded-xl border border-gray-300 bg-white text-gray-700 text-xs font-semibold hover:bg-gray-100 transition"
+                                    title="Continuously follow your GPS movement">
+                                    <i class="fas fa-satellite-dish mr-1"></i> Live Track
+                                </button>
+                                <button type="button" id="btnStopLocation"
+                                    class="hidden px-3 py-2 rounded-xl bg-rose-600 text-white text-xs font-semibold hover:bg-rose-700 transition">
+                                    <i class="fas fa-stop mr-1"></i> Stop
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Place search input -->
+                        <div class="relative">
+                            <i class="fas fa-search absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400 text-xs"></i>
+                            <input type="text"
+                                id="locationSearchInput"
+                                autocomplete="off"
+                                placeholder="Search place or street (e.g. Aeon Mall 2, BKK1, Siem Reap)..."
+                                class="w-full pl-9 pr-20 py-2.5 text-sm bg-white border border-gray-300 rounded-xl focus:border-blue-500 focus:ring-2 focus:ring-blue-100 outline-none">
+                            <button type="button" id="btnSearchLocation"
+                                class="absolute right-1.5 top-1/2 -translate-y-1/2 px-3 py-1.5 rounded-lg bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700 transition">
+                                Search
                             </button>
+                            <div id="locationSearchResults"
+                                class="hidden absolute left-0 right-0 mt-1 bg-white border border-gray-200 rounded-xl shadow-xl z-[500] max-h-56 overflow-y-auto divide-y divide-gray-100 text-sm">
+                            </div>
+                        </div>
+
+                        <!-- Interactive Leaflet Map -->
+                        <div class="relative rounded-xl overflow-hidden border border-gray-300 bg-gray-200">
+                            <div id="checkoutMap" class="w-full h-64 z-10"></div>
+                        </div>
+
+                        <!-- Status + Coords + Google Maps preview -->
+                        <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+                            <p id="locStatus" class="text-gray-500">Click the map, search a place, or press Use My GPS.</p>
+                            <div id="locCoordsWrap" class="hidden items-center gap-3">
+                                <span id="locCoordsText" class="font-mono text-gray-600 bg-white px-2 py-0.5 rounded border border-gray-200"></span>
+                                <a id="locGoogleMapsLink" href="#" target="_blank" rel="noopener"
+                                    class="text-blue-600 font-semibold hover:underline">
+                                    Open Google Maps <i class="fas fa-external-link-alt text-[10px] ml-0.5"></i>
+                                </a>
+                            </div>
                         </div>
 
                         <!-- hidden gps values (send to backend) -->
-                        <input type="hidden" name="lat" id="lat" value="<?= e($_POST['lat'] ?? '') ?>">
-                        <input type="hidden" name="lng" id="lng" value="<?= e($_POST['lng'] ?? '') ?>">
+                        <input type="hidden" name="lat" id="lat" value="<?= e($form['lat'] ?? '') ?>">
+                        <input type="hidden" name="lng" id="lng" value="<?= e($form['lng'] ?? '') ?>">
                     </div>
 
                     <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -297,6 +345,10 @@ require_once __DIR__ . '/../../includes/contract/checkout.php';
                             <span class="text-gray-600">Subtotal</span>
                             <span class="font-medium">$<?= number_format((float)$subtotal, 2) ?></span>
                         </div>
+                        <div class="flex justify-between items-center text-sm">
+                            <span class="text-gray-600">Estimated Tax (2%)</span>
+                            <span class="font-medium">$<?= number_format((float)$tax, 2) ?></span>
+                        </div>
                         <div class="flex justify-between items-center text-lg font-bold text-gray-900 pt-4 border-t border-gray-200">
                             <span>Total</span>
                             <span class="text-blue-600">$<?= number_format((float)$total, 2) ?></span>
@@ -328,6 +380,7 @@ require_once __DIR__ . '/../../includes/contract/checkout.php';
 
     <?php require_once __DIR__ . '/../../includes/shader/footer.php'; ?>
 
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
     <script src="../assets/Js/checkout.js"></script>
     <script src="../assets/Js/Location.js"></script>
 

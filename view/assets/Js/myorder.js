@@ -120,7 +120,7 @@
             const name = esc(it.name || it.product_name || "Item");
             const productId = it.product_id ?? it.id ?? "";
             const productUrl = productId
-              ? `/MyBrand_Ecommerce/view/content/product.php?product_id=${encodeURIComponent(productId)}`
+              ? `/MyBrand_Ecommerce/view/content/products.php?product_id=${encodeURIComponent(productId)}`
               : "#";
 
             const qty = Number(it.qty ?? it.quantity ?? 0);

@@ -8,6 +8,8 @@ const qrMap = {
   wing: "../assets/qr/wing.jpg",
   bakong: "../assets/qr/bakong.jpg",
   acleda: "../assets/qr/acleda.jpg",
+  // Chip Mong supports KHQR/Bakong; map to Bakong QR so checkout never blocks
+  chipmong: "../assets/qr/bakong.jpg",
 };
 
 const $ = (id) => document.getElementById(id);
@@ -27,7 +29,7 @@ function selectPayment(event, method) {
 }
 
 function showQRModal(method) {
-  const src = qrMap[method];
+  const src = qrMap[method] || qrMap.bakong;
   if (!src) return alert("QR image not found for: " + method);
 
   $("qrImage").src = src;
@@ -88,8 +90,4 @@ function confirmPaidAndSubmit(ev) {
 document.addEventListener("DOMContentLoaded", () => {
   const first = document.querySelector(".payment-card[data-method]");
   if (first) first.click();
-});
-
-window.addEventListener("beforeunload", () => {
-  showReloadOverlay();
 });

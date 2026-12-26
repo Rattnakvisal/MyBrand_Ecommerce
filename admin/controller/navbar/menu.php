@@ -1,5 +1,14 @@
 <?php
 require_once __DIR__ . '/../../../config/conn.php';
+
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
+
+if (empty($_SESSION['user_id']) || !in_array(strtolower((string)($_SESSION['role'] ?? '')), ['admin', 'staff'], true)) {
+    header('Location: /MyBrand_Ecommerce/auth/Log/login.php');
+    exit;
+}
 ?>
 <!DOCTYPE html>
 <html lang="en">
