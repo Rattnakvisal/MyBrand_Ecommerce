@@ -1,7 +1,19 @@
+<p align="center">
+  <img src="assets/Images/banners/github-repo-banner.png" alt="MyBrand E-Commerce — Storefront, Admin Dashboard & Real-Time Analytics" width="100%" />
+</p>
+
+<h1 align="center">MyBrand E-Commerce</h1>
+
+<p align="center">
+  Full-stack e-commerce storefront, admin dashboard, POS, and real-time sales analytics built with <strong>PHP 8</strong>, <strong>MySQL (PDO)</strong>, <strong>Tailwind CSS</strong>, <strong>JavaScript</strong>, and <strong>Chart.js</strong>.
+</p>
+
+---
+
 ## Quickstart
 
 1. Clone the repo:
-   git clone https://github.com/yourname/MyBrand_Ecommerce.git
+   git clone https://github.com/Rattnakvisal/MyBrand_Ecommerce.git
 2. Import DB schema:
    - Use `database/table.sql` to create tables and sample data.
 3. Configure:
