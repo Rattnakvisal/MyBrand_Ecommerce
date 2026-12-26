@@ -222,6 +222,7 @@ if ($method === 'GET' && $action === 'list') {
             'all'        => 0,
             'pending'    => 0,
             'processing' => 0,
+            'shipped'    => 0,
             'delivered'  => 0,
             'completed'  => 0,
             'cancelled'  => 0,

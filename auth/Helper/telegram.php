@@ -2,17 +2,7 @@
 
 declare(strict_types=1);
 
-$telegramConfig = require __DIR__ . '/../../config/telegram.php';
-
-if (!defined('TELEGRAM_BOT_TOKEN')) {
-    define('TELEGRAM_BOT_TOKEN', (string)($telegramConfig['bot_token'] ?? ''));
-}
-if (!defined('TELEGRAM_CHAT_ID')) {
-    define('TELEGRAM_CHAT_ID', (string)($telegramConfig['chat_id'] ?? ''));
-}
-
-// Optionally load the richer notification service if present
-@require_once __DIR__ . '/../../includes/telegram/telegram.php';
+require_once __DIR__ . '/../../includes/telegram/telegram.php';
 
 function telegram_send_message(string $text): bool
 {
@@ -21,7 +11,7 @@ function telegram_send_message(string $text): bool
     $token = TELEGRAM_BOT_TOKEN;
     $chatId = TELEGRAM_CHAT_ID;
 
-    if ($token === '' || $chatId === '') return false;
+    if (!telegramConfigured($token, $chatId)) return false;
 
     $url = "https://api.telegram.org/bot{$token}/sendMessage";
 
@@ -47,7 +37,7 @@ function telegram_send_message(string $text): bool
     curl_close($ch);
 
     if ($res === false || $err) return false;
-    return $code >= 200 && $code < 300;
+    return $code >= 200 && $code < 300 && (json_decode($res, true)['ok'] ?? false) === true;
 }
 
 function telegram_notify_payment_success(

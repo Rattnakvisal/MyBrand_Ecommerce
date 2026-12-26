@@ -9,7 +9,7 @@ require_once __DIR__ . '/../../config/conn.php';
 function redirect_login(array $qs = [])
 {
     $query = $qs ? ('?' . http_build_query($qs)) : '';
-    header('Location: Log/login.php' . $query);
+    header('Location: ../Log/login.php' . $query);
     exit;
 }
 

@@ -2,7 +2,8 @@
 
 declare(strict_types=1);
 
-$telegramConfig = require __DIR__ . '/../../config/telegram.php';
+require_once __DIR__ . '/../../config/integrations.php';
+$telegramConfig = loadTelegramConfig();
 
 if (!defined('TELEGRAM_BOT_TOKEN')) {
     define('TELEGRAM_BOT_TOKEN', (string)($telegramConfig['bot_token'] ?? ''));
@@ -101,7 +102,7 @@ final class TelegramNotificationService
 
     private static function isConfigured(): bool
     {
-        return self::botToken() !== '' && self::chatId() !== '';
+        return telegramConfigured(self::botToken(), self::chatId());
     }
 
     /** Return bot token: prefer defined constant, then env var */

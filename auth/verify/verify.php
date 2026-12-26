@@ -13,7 +13,7 @@ $email = trim((string)($_SESSION['verify_email'] ?? ''));
 $debugCode = (string)($_SESSION['debug_code'] ?? '');
 
 if ($email === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
-    header("Location: /../../Log/forgot-password.php");
+    header("Location: ../Log/forgot-password.php");
     exit;
 }
 

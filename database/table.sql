@@ -13,6 +13,8 @@ CREATE TABLE users (
     NAME VARCHAR(100) NOT NULL,
     email VARCHAR(100) NOT NULL UNIQUE,
     phone VARCHAR(20),
+    address TEXT NULL,
+    avatar_url VARCHAR(255) NULL,
     PASSWORD VARCHAR(255) NOT NULL,
     ROLE ENUM('admin', 'staff', 'customer') NOT NULL DEFAULT 'customer',
     STATUS ENUM('active', 'inactive', 'blocked') NOT NULL DEFAULT 'active',
@@ -98,8 +100,17 @@ CREATE TABLE orders (
     order_type ENUM('pos', 'online') NOT NULL,
     total DECIMAL(10, 2) NOT NULL,
     payment_status ENUM('pending','paid', 'unpaid', 'failed', 'refunded') NOT NULL DEFAULT 'unpaid',
-    order_status ENUM('pending', 'processing', 'delivered', 'completed', 'cancelled') NOT NULL DEFAULT 'pending',
+    order_status ENUM('pending', 'processing', 'shipped', 'delivered', 'completed', 'cancelled') NOT NULL DEFAULT 'pending',
+    latitude DECIMAL(10, 7) NULL,
+    longitude DECIMAL(10, 7) NULL,
+    processing_at DATETIME NULL,
+    shipped_at DATETIME NULL,
+    delivered_at DATETIME NULL,
+    completed_at DATETIME NULL,
+    cancelled_at DATETIME NULL,
+    cancelled_reason VARCHAR(255) NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     INDEX idx_user (user_id),
     CONSTRAINT fk_orders_user FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE SET NULL
 ) ENGINE = INNODB;
@@ -174,6 +185,8 @@ CREATE TABLE shipping (
     city VARCHAR(100),
     country VARCHAR(100),
     postal_code VARCHAR(20),
+    latitude DECIMAL(10, 7) NULL,
+    longitude DECIMAL(10, 7) NULL,
     STATUS ENUM('pending', 'shipped', 'delivered') NOT NULL DEFAULT 'pending',
     INDEX idx_order (order_id),
     CONSTRAINT fk_shipping_order FOREIGN KEY (order_id) REFERENCES orders(order_id) ON DELETE CASCADE
@@ -247,7 +260,33 @@ CREATE TABLE IF NOT EXISTS wallet_transactions (
     INDEX idx_wallet_id (wallet_id),
     INDEX idx_created (created_at)
 ) ENGINE=INNODB DEFAULT CHARSET=utf8mb4;
-+
+/* =========================================================
+ ORDER STATUS LOGS & NOTIFICATION READS
+ ========================================================= */
+CREATE TABLE IF NOT EXISTS order_status_logs (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    order_id INT UNSIGNED NOT NULL,
+    changed_by INT UNSIGNED NULL,
+    from_status VARCHAR(30) NOT NULL,
+    to_status VARCHAR(30) NOT NULL,
+    note VARCHAR(255) NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_osl_order (order_id),
+    INDEX idx_osl_changed_by (changed_by),
+    CONSTRAINT fk_osl_order FOREIGN KEY (order_id) REFERENCES orders(order_id) ON DELETE CASCADE,
+    CONSTRAINT fk_osl_user FOREIGN KEY (changed_by) REFERENCES users(user_id) ON DELETE SET NULL
+) ENGINE=INNODB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS notification_reads (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    notification_id INT UNSIGNED NOT NULL,
+    user_id INT UNSIGNED NOT NULL,
+    read_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_notif_user (notification_id, user_id),
+    INDEX idx_nr_user (user_id),
+    CONSTRAINT fk_nr_notification FOREIGN KEY (notification_id) REFERENCES notifications(notification_id) ON DELETE CASCADE,
+    CONSTRAINT fk_nr_user FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
+) ENGINE=INNODB DEFAULT CHARSET=utf8mb4;
 
 /* =========================================================
  SLIDES

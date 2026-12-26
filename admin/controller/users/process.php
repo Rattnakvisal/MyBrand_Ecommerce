@@ -16,7 +16,7 @@ if (!$pdo instanceof PDO) {
 if (session_status() === PHP_SESSION_NONE) session_start();
 
 if (empty($_SESSION['user_id']) || (string)($_SESSION['role'] ?? '') !== 'admin') {
-    header('Location: ../auth/Log/login.php');
+    header('Location: /MyBrand_Ecommerce/auth/Log/login.php');
     exit;
 }
 

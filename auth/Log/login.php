@@ -33,11 +33,24 @@ $success = '';
 $prefill_email = '';
 
 /* =========================
-   Flash after register
+   Flash after register / OAuth errors
 ========================= */
 if (!empty($_GET['registered'])) {
     $success = 'Registration successful! Please sign in.';
     $prefill_email = htmlspecialchars((string)($_GET['email'] ?? ''), ENT_QUOTES, 'UTF-8');
+}
+
+if (!empty($_GET['error'])) {
+    $oauthErrors = [
+        'google_config'    => 'Google Sign-In is not configured yet. Add Client ID & Secret in Admin Settings or config/google.local.php.',
+        'oauth_state'      => 'Google sign-in session expired. Please try again.',
+        'google_token'     => 'Could not verify Google sign-in token. Check your Client Secret and Redirect URI.',
+        'google_userinfo'  => 'Could not fetch profile info from Google.',
+        'no_code'          => 'Google sign-in was cancelled.',
+        'account_inactive' => 'Your account is inactive or blocked. Please contact support.',
+    ];
+    $errCode = (string)$_GET['error'];
+    $error = $oauthErrors[$errCode] ?? 'Authentication failed. Please try again.';
 }
 
 /* =========================

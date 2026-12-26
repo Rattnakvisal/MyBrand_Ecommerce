@@ -15,7 +15,7 @@ if (session_status() === PHP_SESSION_NONE) {
 
 // Allow admin + staff
 if (empty($_SESSION['user_id']) || !in_array($_SESSION['role'] ?? '', ['admin', 'staff'], true)) {
-    header('Location: ../auth/Log/login.php');
+    header('Location: /MyBrand_Ecommerce/auth/Log/login.php');
     exit;
 }
 

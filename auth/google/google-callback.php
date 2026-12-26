@@ -27,9 +27,8 @@ if (!isset($conn) || !($conn instanceof PDO)) {
 /* ---------------------------------
    Load Google config (local first)
 ---------------------------------- */
-$cfg = file_exists(__DIR__ . '/../../config/google.local.php')
-    ? require __DIR__ . '/../../config/google.local.php'
-    : require __DIR__ . '/../../config/google.php';
+require_once __DIR__ . '/../../config/integrations.php';
+$cfg = loadGoogleConfig();
 
 function go_login(string $q = ''): void
 {
@@ -59,11 +58,16 @@ unset($_SESSION['google_oauth_state']);
 /* ---------------------------------
    Google client
 ---------------------------------- */
-$clientId     = (string)($cfg['client_id'] ?? '');
-$clientSecret = (string)($cfg['client_secret'] ?? '');
-$redirectUri  = (string)($cfg['redirect_uri'] ?? '');
+$clientId     = trim((string)($cfg['client_id'] ?? ''));
+$clientSecret = trim((string)($cfg['client_secret'] ?? ''));
+$redirectUri  = trim((string)($cfg['redirect_uri'] ?? ''));
 
-if ($clientId === '' || $clientSecret === '' || $redirectUri === '') {
+$placeholders = ['YOUR_NEW_CLIENT_ID', 'YOUR_NEW_CLIENT_SECRET', ''];
+if (
+    in_array($clientId, $placeholders, true) ||
+    in_array($clientSecret, $placeholders, true) ||
+    $redirectUri === ''
+) {
     go_login('?error=google_config');
 }
 
@@ -74,7 +78,7 @@ $client->setRedirectUri($redirectUri);
 
 $token = $client->fetchAccessTokenWithAuthCode((string)$_GET['code']);
 if (!empty($token['error'])) {
-    error_log('Google token error: ' . json_encode($token));
+    error_log('Google token error: ' . (string)$token['error']);
     go_login('?error=google_token');
 }
 
@@ -100,7 +104,7 @@ if ($name === '') $name = 'User';
    1) Find by google_id
 ---------------------------------- */
 $stmt = $conn->prepare(
-    "SELECT user_id, name, email, role
+    "SELECT user_id, name, email, role, status
      FROM users
      WHERE google_id = ?
      LIMIT 1"
@@ -117,7 +121,7 @@ if ($user) {
 if (!$user) {
     // try existing email
     $stmt = $conn->prepare(
-        "SELECT user_id, name, email, role
+        "SELECT user_id, name, email, role, status
          FROM users
          WHERE email = ?
          LIMIT 1"
@@ -126,13 +130,13 @@ if (!$user) {
     $user = $stmt->fetch(PDO::FETCH_ASSOC);
 
     if ($user) {
-        // link google to existing account
+        // link google to existing account and persist avatar when available
         $stmt = $conn->prepare(
             "UPDATE users
-             SET google_id = ?, provider = 'google'
+             SET google_id = ?, provider = 'google', avatar_url = COALESCE(NULLIF(avatar_url, ''), ?)
              WHERE user_id = ?"
         );
-        $stmt->execute([$googleId, $user['user_id']]);
+        $stmt->execute([$googleId, $picture !== '' ? $picture : null, $user['user_id']]);
 
         // update name if empty
         if (empty($user['name'])) {
@@ -146,19 +150,26 @@ if (!$user) {
         // create new user (DEFAULT ROLE = customer)
         $generatedPasswordHash = password_hash(bin2hex(random_bytes(32)), PASSWORD_DEFAULT);
         $stmt = $conn->prepare(
-            "INSERT INTO users (name, email, password, role, provider, google_id, email_verified, created_at)
-             VALUES (?, ?, ?, 'customer', 'google', ?, 1, NOW())"
+            "INSERT INTO users (name, email, avatar_url, password, role, provider, google_id, email_verified, created_at)
+             VALUES (?, ?, ?, ?, 'customer', 'google', ?, 1, NOW())"
         );
-        $stmt->execute([$name, $email, $generatedPasswordHash, $googleId]);
+        $stmt->execute([$name, $email, $picture !== '' ? $picture : null, $generatedPasswordHash, $googleId]);
 
         $user = [
             'user_id' => (int)$conn->lastInsertId(),
             'name'    => $name,
             'email'   => $email,
             'role'    => 'customer',
+            'status'  => 'active',
             'picture' => $picture,
         ];
     }
+}
+
+// Block inactive or blocked accounts from completing OAuth login
+$userStatus = strtolower(trim((string)($user['status'] ?? 'active')));
+if (in_array($userStatus, ['inactive', 'blocked', 'disabled'], true)) {
+    go_login('?error=account_inactive');
 }
 
 /* ---------------------------------

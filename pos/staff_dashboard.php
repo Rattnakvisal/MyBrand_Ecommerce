@@ -6,14 +6,14 @@ if (session_status() === PHP_SESSION_NONE) {
 
 // Require login
 if (empty($_SESSION['user_id'])) {
-    header('Location: ../auth/login.php');
+    header('Location: /MyBrand_Ecommerce/auth/Log/login.php');
     exit;
 }
 
 // Only allow staff or admin to view this page
 $role = $_SESSION['role'] ?? null;
 if ($role !== 'staff' && $role !== 'admin') {
-    header('Location: ../view/index.php');
+    header('Location: /MyBrand_Ecommerce/view/content/index.php');
     exit;
 }
 
@@ -31,50 +31,51 @@ try {
     $todaysOrdersStmt->execute([$today]);
     $todaysOrders = (int)$todaysOrdersStmt->fetchColumn();
 
-    // Today's revenue
+    // Today's revenue (use actual orders.total and orders.order_status columns)
     $todayRevenueStmt = $pdo->prepare("
-        SELECT COALESCE(SUM(total_amount), 0) 
+        SELECT COALESCE(SUM(total), 0) 
         FROM orders 
         WHERE DATE(created_at) = ? 
         AND order_type = 'pos' 
-        AND status = 'completed'
+        AND (order_status = 'completed' OR payment_status = 'paid')
     ");
     $todayRevenueStmt->execute([$today]);
     $todaysRevenue = (float)$todayRevenueStmt->fetchColumn();
 
-    // Staff's today orders
+    // Paid POS orders today
     $staffTodayOrdersStmt = $pdo->prepare("
         SELECT COUNT(*) 
         FROM orders 
         WHERE DATE(created_at) = ? 
         AND order_type = 'pos' 
-        AND staff_id = ?
+        AND payment_status = 'paid'
     ");
-    $staffTodayOrdersStmt->execute([$today, $staff_id]);
+    $staffTodayOrdersStmt->execute([$today]);
     $staffTodaysOrders = (int)$staffTodayOrdersStmt->fetchColumn();
 
-    // Recent orders
+    // Recent POS orders joined with users table (schema stores customers in users)
     $recentOrdersStmt = $pdo->prepare("
-        SELECT o.*, c.name as customer_name 
-        FROM orders o 
-        LEFT JOIN customers c ON o.customer_id = c.id 
-        WHERE o.order_type = 'pos' 
-        ORDER BY o.created_at DESC 
+        SELECT o.order_id AS id, o.total AS total_amount, o.order_status AS status, o.created_at,
+               u.NAME AS customer_name
+        FROM orders o
+        LEFT JOIN users u ON o.user_id = u.user_id
+        WHERE o.order_type = 'pos'
+        ORDER BY o.created_at DESC
         LIMIT 5
     ");
     $recentOrdersStmt->execute();
     $recentOrders = $recentOrdersStmt->fetchAll(PDO::FETCH_ASSOC);
 
-    // Popular products
+    // Popular POS products over the last 30 days
     $popularProductsStmt = $pdo->prepare("
-        SELECT p.id, p.name, p.price, 
-               COALESCE(SUM(oi.quantity), 0) as total_sold
+        SELECT p.product_id AS id, p.NAME AS name, p.price,
+               COALESCE(SUM(oi.quantity), 0) AS total_sold
         FROM products p
-        LEFT JOIN order_items oi ON p.id = oi.product_id
-        LEFT JOIN orders o ON oi.order_id = o.id
-        WHERE o.order_type = 'pos' 
-        AND DATE(o.created_at) >= DATE_SUB(CURDATE(), INTERVAL 7 DAY)
-        GROUP BY p.id, p.name, p.price
+        INNER JOIN order_items oi ON p.product_id = oi.product_id
+        INNER JOIN orders o ON oi.order_id = o.order_id
+        WHERE o.order_type = 'pos'
+        AND DATE(o.created_at) >= DATE_SUB(CURDATE(), INTERVAL 30 DAY)
+        GROUP BY p.product_id, p.NAME, p.price
         ORDER BY total_sold DESC
         LIMIT 5
     ");
@@ -160,8 +161,6 @@ try {
 </head>
 
 <body class="bg-gray-50 min-h-screen">
-
-    <body class="bg-gray-50 min-h-screen">
         <!-- Include Admin Navbar -->
         <?php require_once __DIR__ . '/../admin/include/navbar.php'; ?>
         <main class="md:ml-64 min-h-screen animate-fade-in">
@@ -243,8 +242,8 @@ try {
                                 </div>
                             </div>
                             <div class="mt-4 space-y-2">
-                                <a href="../pos/new-order.php" class="block text-center bg-blue-500 hover:bg-blue-600 text-white py-2 px-4 rounded-lg text-sm font-medium transition quick-action-btn">
-                                    <i class="fas fa-plus mr-2"></i>New Order
+                                <a href="/MyBrand_Ecommerce/admin/controller/orders/order.php?type=pos" class="block text-center bg-blue-500 hover:bg-blue-600 text-white py-2 px-4 rounded-lg text-sm font-medium transition quick-action-btn">
+                                    <i class="fas fa-receipt mr-2"></i>Manage POS Orders
                                 </a>
                             </div>
                         </div>
@@ -259,7 +258,7 @@ try {
                                 <div class="px-6 py-4 border-b border-gray-200">
                                     <div class="flex justify-between items-center">
                                         <h2 class="text-xl font-semibold text-gray-800">Recent Orders</h2>
-                                        <a href="../pos/orders.php" class="text-blue-500 hover:text-blue-700 text-sm font-medium">
+                                        <a href="/MyBrand_Ecommerce/admin/controller/orders/order.php?type=pos" class="text-blue-500 hover:text-blue-700 text-sm font-medium">
                                             View All <i class="fas fa-arrow-right ml-1"></i>
                                         </a>
                                     </div>
@@ -298,14 +297,9 @@ try {
                                                             </span>
                                                         </td>
                                                         <td class="px-6 py-4 whitespace-nowrap text-sm">
-                                                            <a href="../pos/view-order.php?id=<?php echo $order['id']; ?>" class="text-blue-500 hover:text-blue-700 mr-3">
+                                                            <a href="/MyBrand_Ecommerce/admin/controller/orders/order.php?search=<?php echo (int)$order['id']; ?>" class="text-blue-500 hover:text-blue-700 mr-3">
                                                                 <i class="fas fa-eye"></i>
                                                             </a>
-                                                            <?php if ($order['status'] == 'pending' || $order['status'] == 'processing'): ?>
-                                                                <a href="../pos/edit-order.php?id=<?php echo $order['id']; ?>" class="text-green-500 hover:text-green-700">
-                                                                    <i class="fas fa-edit"></i>
-                                                                </a>
-                                                            <?php endif; ?>
                                                         </td>
                                                     </tr>
                                                 <?php endforeach; ?>
@@ -362,7 +356,7 @@ try {
                                     <?php endif; ?>
                                 </div>
                                 <div class="px-6 py-4 bg-gray-50 border-t border-gray-200">
-                                    <a href="../products/" class="text-blue-500 hover:text-blue-700 text-sm font-medium inline-flex items-center">
+                                    <a href="/MyBrand_Ecommerce/admin/controller/products/products.php" class="text-blue-500 hover:text-blue-700 text-sm font-medium inline-flex items-center">
                                         View All Products <i class="fas fa-arrow-right ml-2"></i>
                                     </a>
                                 </div>

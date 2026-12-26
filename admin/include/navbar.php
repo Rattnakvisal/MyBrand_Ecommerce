@@ -396,7 +396,7 @@ function navClass(bool $active): string
                                 <p class="text-xs text-gray-500 mt-1"><?= e($admin_role) ?></p>
                             </div>
                             <div class="p-2">
-                                <a href="/MyBrand_Ecommerce/admin/profile.php" class="flex items-center gap-3 px-3 py-2.5 text-sm text-gray-700 hover:bg-gray-100 rounded-xl">
+                                <a href="/MyBrand_Ecommerce/admin/controller/profile/profile.php" class="flex items-center gap-3 px-3 py-2.5 text-sm text-gray-700 hover:bg-gray-100 rounded-xl">
                                     <i class="fas fa-user w-5 text-center text-gray-500"></i> My Profile
                                 </a>
                                 <a href="/MyBrand_Ecommerce/admin/activity.php" class="flex items-center gap-3 px-3 py-2.5 text-sm text-gray-700 hover:bg-gray-100 rounded-xl">

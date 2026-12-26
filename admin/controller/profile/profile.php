@@ -5,12 +5,24 @@ declare(strict_types=1);
 session_start();
 
 require_once __DIR__ . '/../../../config/conn.php';
-require_once __DIR__ . '/../../include/navbar.php';
 
 if (!isset($conn) || !$conn instanceof PDO) {
     http_response_code(500);
     exit('Database connection not available.');
 }
+
+/* ===========================
+   AUTH (admin only — check before rendering navbar so redirect headers work)
+=========================== */
+$userId = (int)($_SESSION['user_id'] ?? 0);
+$role   = (string)($_SESSION['role'] ?? '');
+
+if ($userId <= 0 || strtolower($role) !== 'admin') {
+    header('Location: /MyBrand_Ecommerce/auth/Log/login.php');
+    exit;
+}
+
+require_once __DIR__ . '/../../include/navbar.php';
 
 /* ===========================
    HELPERS
@@ -20,17 +32,6 @@ if (!function_exists('e')) {
     {
         return htmlspecialchars($v, ENT_QUOTES, 'UTF-8');
     }
-}
-
-/* ===========================
-   AUTH (admin only)
-=========================== */
-$userId = (int)($_SESSION['user_id'] ?? 0);
-$role   = (string)($_SESSION['role'] ?? '');
-
-if ($userId <= 0 || strtolower($role) !== 'admin') {
-    header('Location: /admin/Log/login.php');
-    exit;
 }
 
 /* ===========================

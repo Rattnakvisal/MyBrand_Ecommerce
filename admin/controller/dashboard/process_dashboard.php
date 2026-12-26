@@ -12,7 +12,7 @@ if (
     !isset($_SESSION['user_id'], $_SESSION['role']) ||
     $_SESSION['role'] !== 'admin'
 ) {
-    header('Location: ../auth/Log/login.php');
+    header('Location: /MyBrand_Ecommerce/auth/Log/login.php');
     exit;
 }
 
